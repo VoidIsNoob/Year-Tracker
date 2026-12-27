@@ -12,4 +12,4 @@ pages_build_output_dir = "."
 [[d1_databases]]
 binding = "DB"
 database_name = "year-tracker-2027"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "e0a958ee-87d7-4345-89fc-2821e201faca"
