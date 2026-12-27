@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none" role="img" aria-label="2027 Daily and Year Tracker icon">
+  <rect width="32" height="32" rx="6" fill="#F5EBD0"/>
+  <g stroke="#7F011F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="5" y="8" width="22" height="19" rx="4"/>
+    <path d="M5 14h22M11 5.5V9M21 5.5V9"/>
+    <path d="M11 18.5h.01M16 18.5h.01M21 18.5h.01M11 22.5h.01M16 22.5h.01M21 22.5h.01"/>
+  </g>
+</svg>

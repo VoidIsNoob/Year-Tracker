@@ -1,0 +1,15 @@
+# Cloudflare Pages configuration for 2027 Daily + Year Tracker
+# 1. Create a D1 database:      wrangler d1 create year-tracker-2027
+# 2. Put the returned database_id below.
+# 3. Apply the schema:           wrangler d1 execute year-tracker-2027 --file=./schema.sql --remote
+# 4. No global PIN needed. Each device uses its own Sync Code. The API validates sync_code against D1 rows.
+# 5. Deploy:                     wrangler pages deploy .
+
+name = "year-tracker-2027"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "."
+
+[[d1_databases]]
+binding = "DB"
+database_name = "year-tracker-2027"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"

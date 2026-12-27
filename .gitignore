@@ -1,0 +1,4 @@
+﻿node_modules/
+.freebuff/
+freebuff-sites-build/
+.dev.vars
