@@ -45,12 +45,14 @@ function json(body, status = 200, extra = {}) {
 }
 
 function syncCodeFromRequest(request) {
-  return request.headers.get(SYNC_CODE_HEADER) || '';
+  return (request.headers.get(SYNC_CODE_HEADER) || '').trim().toUpperCase();
 }
 
 function validateSyncCode(code) {
   if (!code || typeof code !== 'string') return 'Missing sync code.';
-  if (code.length > MAX_SYNC_CODE_LENGTH) return 'Sync code is too long.';
+  const trimmed = code.trim();
+  if (trimmed.length < 4) return 'Sync code must be at least 4 characters.';
+  if (trimmed.length > MAX_SYNC_CODE_LENGTH) return 'Sync code is too long.';
   return null;
 }
 

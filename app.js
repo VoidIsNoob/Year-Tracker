@@ -527,21 +527,21 @@ const SYNC_KEY = 'yearTracker2027.sync.v1';
 const API_STATE = '/api/state';
 const SYNC_POLL_MS = 12000;
 const SYNC_CODE_HEADER = 'x-tracker-sync-code';
-const SYNC_CODE_PATTERN = /^TRK-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+const SYNC_CODE_PATTERN = /^[A-Za-z0-9_-]{4,64}$/;
 
 function generateSyncCode() {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  let out = 'TRK-';
-  for (let i = 0; i < 3; i++) {
-    if (i > 0) out += '-';
-    for (let j = 0; j < 4; j++) out += chars[Math.floor(Math.random() * chars.length)];
-  }
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
   return out;
 }
 
-function readSyncCode() { try { const c = localStorage.getItem(SYNC_CODE_KEY); return SYNC_CODE_PATTERN.test(c) ? c : ''; } catch (err) { return ''; } }
+function readSyncCode() { try { const c = localStorage.getItem(SYNC_CODE_KEY); const norm = typeof c === 'string' ? c.trim().toUpperCase().replace(/\s+/g, '') : ''; return SYNC_CODE_PATTERN.test(norm) ? norm : ''; } catch (err) { return ''; } }
 function writeSyncCode(code) {
-  try { if (code && SYNC_CODE_PATTERN.test(code)) localStorage.setItem(SYNC_CODE_KEY, code); else localStorage.removeItem(SYNC_CODE_KEY); }
+  try {
+    const norm = typeof code === 'string' ? code.trim().toUpperCase().replace(/\s+/g, '') : '';
+    if (norm && SYNC_CODE_PATTERN.test(norm)) localStorage.setItem(SYNC_CODE_KEY, norm); else localStorage.removeItem(SYNC_CODE_KEY);
+  }
   catch (err) { /* storage can be blocked */ }
 }
 function ensureSyncCode() {
@@ -735,6 +735,9 @@ function startSyncPolling() {
 }
 
 async function verifyAndConnect(syncCode) {
+  const code = String(syncCode || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (code.length < 4) return { ok: false, kind: 'validation', message: 'Sync Code must be at least 4 characters.' };
+  syncCode = code;
   let res, body;
   try {
     res = await fetch(API_STATE, { method: 'GET', headers: apiHeaders(syncCode), cache: 'no-store' });
@@ -1027,7 +1030,7 @@ function openSyncCodeModal(opts = {}) {
           <div class="sync-code-section">
             <p class="sync-code-section-title">${savedCode ? 'Enter an existing Sync Code to join that copy' : 'Generate or enter a Sync Code'}</p>
             <label class="sync-code-label" for="syncCodeInput">Sync Code</label>
-            <input class="sync-code-input" id="syncCodeInput" name="syncCode" type="text" maxlength="64" placeholder="TRK-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="syncCodeError" value="${savedCode || ''}">
+            <input class="sync-code-input" id="syncCodeInput" name="syncCode" type="text" maxlength="64" placeholder="e.g. K7P92M" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="syncCodeError" value="${savedCode || ''}">
             <div class="sync-code-error${opts.notice ? ' is-visible' : ''}" id="syncCodeError" role="alert">${esc(opts.notice || '')}</div>
             ${!savedCode ? `<button class="btn btn-secondary btn-block" type="button" data-action="generate-sync-code">${icon('key', 15)} Generate new code</button>` : ''}
           </div>
@@ -1042,6 +1045,7 @@ function openSyncCodeModal(opts = {}) {
   const overlay = $('[data-sync-code-overlay]', root);
   const form = $('#syncCodeForm', root);
   const input = $('#syncCodeInput', root);
+  if (input) input.addEventListener('input', () => { input.value = input.value.toUpperCase().replace(/\s+/g, ''); });
   const error = $('#syncCodeError', root);
   const submit = $('#syncCodeSubmit', root);
   const submitText = $('#syncCodeSubmitText', root);
@@ -1062,8 +1066,10 @@ function openSyncCodeModal(opts = {}) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!syncCodeModalState || syncCodeModalState.busy) return;
-    const code = input.value.trim();
+    const code = input.value.trim().toUpperCase().replace(/\s+/g, '');
     if (!code) { setError('Enter a Sync Code.'); input.focus(); return; }
+    if (code.length < 4) { setError('Sync Code must be at least 4 characters.'); input.focus(); input.select(); return; }
+    input.value = code;
     syncCodeModalState.busy = true;
     submit.disabled = true;
     submit.classList.add('is-busy');
@@ -2890,7 +2896,7 @@ function renderSettings() {
         <div class="sync-code-section">
           <p class="sync-code-section-title">${currentCode ? 'Enter a different Sync Code to join another copy' : 'Enter or generate a Sync Code'}</p>
           <label class="sync-code-label" for="settingsSyncCodeInput">Sync Code</label>
-          <input class="sync-code-input" id="settingsSyncCodeInput" type="text" maxlength="64" placeholder="TRK-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <input class="sync-code-input" id="settingsSyncCodeInput" type="text" maxlength="64" placeholder="e.g. K7P92M" autocomplete="off" autocapitalize="off" spellcheck="false">
           <button class="btn btn-secondary btn-sm" type="button" data-action="generate-sync-code-settings">${icon('key', 14)} Generate new</button>
           <button class="btn btn-primary btn-sm" type="button" data-action="connect-sync-code-settings">${icon('cloud', 14)} Connect</button>
         </div>
@@ -3251,8 +3257,9 @@ function handleAction(action, el) {
     case 'connect-sync-code-settings': {
       const input = $('#settingsSyncCodeInput');
       if (!input) break;
-      const code = input.value.trim();
+      const code = input.value.trim().toUpperCase().replace(/\s+/g, '');
       if (!code) { showToast('Enter a Sync Code.', 'alert', 'error'); return; }
+      if (code.length < 4) { showToast('Sync Code must be at least 4 characters.', 'alert', 'error'); return; }
       input.value = '';
       if (!window.confirm(`Connect to Sync Code "${code}"? This device will join that copy. If you have local data, you may get a conflict prompt.`)) return;
       openSyncCodeModal({ mode: 'settings', prefillCode: code });
@@ -3303,6 +3310,10 @@ function handleChange(el) {
 
 function handleInput(el) {
   const ch = el.dataset.change, rg = el.dataset.range;
+  if (el.id === 'syncCodeInput' || el.id === 'settingsSyncCodeInput') {
+    el.value = el.value.toUpperCase().replace(/\s+/g, '');
+    return;
+  }
   if (el.id === 'studySubjectTimer') { studyTimer.subject = el.value; saveTimers(); return; }
   if (rg === 'match-rating') {
     const val = Number(el.value) || 1;
