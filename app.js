@@ -522,12 +522,14 @@ function rewardSum(a, b) { return { drops: (a ? a.drops : 0) + b.drops, seeds: (
 
 /* ---------- Cloud sync (Cloudflare Pages Functions + D1) ---------- */
 
-const SYNC_CODE_KEY = 'yearTracker2027.syncCode.v1';
+const SYNC_CODE_KEY = 'sync_code';
+const LEGACY_SYNC_CODE_KEY = 'yearTracker2027.syncCode.v1';
 const SYNC_KEY = 'yearTracker2027.sync.v1';
 const API_STATE = '/api/state';
 const SYNC_POLL_MS = 12000;
-const SYNC_CODE_HEADER = 'x-tracker-sync-code';
 const SYNC_CODE_PATTERN = /^[A-Za-z0-9_-]{4,64}$/;
+
+function normalizeSyncCode(code) { return typeof code === 'string' ? code.trim().toUpperCase().replace(/\s+/g, '') : ''; }
 
 function generateSyncCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -536,18 +538,21 @@ function generateSyncCode() {
   return out;
 }
 
-function readSyncCode() { try { const c = localStorage.getItem(SYNC_CODE_KEY); const norm = typeof c === 'string' ? c.trim().toUpperCase().replace(/\s+/g, '') : ''; return SYNC_CODE_PATTERN.test(norm) ? norm : ''; } catch (err) { return ''; } }
-function writeSyncCode(code) {
+function readSyncCode() {
   try {
-    const norm = typeof code === 'string' ? code.trim().toUpperCase().replace(/\s+/g, '') : '';
-    if (norm && SYNC_CODE_PATTERN.test(norm)) localStorage.setItem(SYNC_CODE_KEY, norm); else localStorage.removeItem(SYNC_CODE_KEY);
+    const raw = localStorage.getItem(SYNC_CODE_KEY) || localStorage.getItem(LEGACY_SYNC_CODE_KEY);
+    const norm = normalizeSyncCode(raw);
+    return SYNC_CODE_PATTERN.test(norm) ? norm : '';
+  } catch (err) { return ''; }
+}
+function writeSyncCode(code) {
+  const norm = normalizeSyncCode(code);
+  if (!norm || !SYNC_CODE_PATTERN.test(norm)) return;
+  try {
+    localStorage.setItem(SYNC_CODE_KEY, norm);
+    localStorage.setItem(LEGACY_SYNC_CODE_KEY, norm);
   }
   catch (err) { /* storage can be blocked */ }
-}
-function ensureSyncCode() {
-  let code = readSyncCode();
-  if (!code) { code = generateSyncCode(); writeSyncCode(code); }
-  return code;
 }
 function readSyncMeta() {
   try {
@@ -578,7 +583,14 @@ function stateHasData(s) {
   return !!(Object.keys(s.checkins).length || Object.keys(s.dayPlans).length || s.habits.length || s.focusSessions.length || s.matches.length || s.exams.length || s.studySessions.length || s.garden.plots.length || s.garden.drops || s.garden.seeds);
 }
 
-function apiHeaders(syncCode) { return { 'content-type': 'application/json', SYNC_CODE_HEADER: syncCode }; }
+function apiUrl(syncCode) { return `${API_STATE}?code=${encodeURIComponent(syncCode)}`; }
+function apiHeaders(syncCode) {
+  return {
+    'content-type': 'application/json',
+    'X-Sync-Code': syncCode,
+    'x-tracker-sync-code': syncCode
+  };
+}
 function fmtSyncTime(ts) { return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 
 function syncStatusInfo() {
@@ -644,7 +656,7 @@ async function pushState() {
   let ok = false;
   try {
     if (sync.updatedAt > 0) {
-      const checkRes = await fetch(API_STATE, { method: 'GET', headers: apiHeaders(sync.syncCode), cache: 'no-store' });
+      const checkRes = await fetch(apiUrl(sync.syncCode), { method: 'GET', headers: apiHeaders(sync.syncCode), cache: 'no-store' });
       let checkBody = null; try { checkBody = await checkRes.json(); } catch (err) { /* non-JSON error page */ }
       if (checkRes.status === 401) { sync.status = 'locked'; sync.error = 'Sync code rejected.'; return false; }
       if (checkRes.ok && checkBody && checkBody.ok) {
@@ -660,7 +672,7 @@ async function pushState() {
         }
       }
     }
-    const res = await fetch(API_STATE, { method: 'PUT', headers: apiHeaders(sync.syncCode), cache: 'no-store', body: JSON.stringify({ data: state }) });
+    const res = await fetch(apiUrl(sync.syncCode), { method: 'PUT', headers: apiHeaders(sync.syncCode), cache: 'no-store', body: JSON.stringify({ code: sync.syncCode, data: state }) });
     let body = null; try { body = await res.json(); } catch (err) { /* non-JSON error page */ }
     if (res.status === 401) { sync.status = 'locked'; sync.error = 'Sync code rejected.'; return false; }
     if (res.status === 404) { sync.status = 'error'; sync.error = 'Sync code not found on the server.'; return false; }
@@ -688,7 +700,7 @@ async function pullState() {
   if (sync.dirty) return pushState();
   sync.busy = true;
   try {
-    const res = await fetch(API_STATE, { method: 'GET', headers: apiHeaders(sync.syncCode), cache: 'no-store' });
+    const res = await fetch(apiUrl(sync.syncCode), { method: 'GET', headers: apiHeaders(sync.syncCode), cache: 'no-store' });
     let body = null; try { body = await res.json(); } catch (err) { /* non-JSON error page */ }
     if (res.status === 401) { sync.status = 'locked'; sync.error = 'Sync code rejected.'; return false; }
     if (res.status === 404) { sync.status = 'error'; sync.error = 'Sync code not found on the server.'; return false; }
@@ -721,7 +733,7 @@ async function pullState() {
 async function syncTick() {
   if (!sync.enabled || !sync.syncCode || sync.busy) return;
   if (sync.status === 'locked' || sync.status === 'conflict') return;
-  if (modalState || syncCodeModalState) return;
+  if (modalState) return;
   if (navigator.onLine === false) {
     if (sync.status !== 'offline') { sync.status = 'offline'; updateSyncUI(); }
     return;
@@ -734,10 +746,18 @@ function startSyncPolling() {
   sync.pollTimer = setInterval(syncTick, SYNC_POLL_MS);
 }
 
+function adoptRemoteState(data, updatedAt) {
+  state = normalizeState(data);
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (err) { /* keep in memory */ }
+  sync.updatedAt = updatedAt;
+  sync.dirty = false;
+  sync.touchedAt = 0;
+  writeSyncMeta({ updatedAt, dirty: false, touchedAt: 0 });
+}
+
 async function verifyAndConnect(syncCode) {
-  const code = String(syncCode || '').trim().toUpperCase().replace(/\s+/g, '');
-  if (code.length < 4) return { ok: false, kind: 'validation', message: 'Sync Code must be at least 4 characters.' };
-  syncCode = code;
+  const code = normalizeSyncCode(syncCode);
+  if (code.length < 4) return { ok: false, kind: 'validation', message: 'Enter a 6-character Sync Code.' };
   let res, body;
   try {
     res = await fetch(API_STATE, { method: 'GET', headers: apiHeaders(syncCode), cache: 'no-store' });
@@ -768,13 +788,8 @@ async function verifyAndConnect(syncCode) {
   const hasRemote = !!body.data && remoteAt > 0;
   let action = 'connected';
 
-  if (hasRemote && !sync.dirty && (remoteAt > sync.updatedAt || !stateHasData(state))) {
-    state = normalizeState(body.data);
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (err) { /* keep in memory */ }
-    sync.updatedAt = remoteAt;
-    sync.dirty = false;
-    sync.touchedAt = 0;
-    writeSyncMeta({ updatedAt: remoteAt, dirty: false, touchedAt: 0 });
+  if (hasRemote && (remoteAt > sync.updatedAt || !stateHasData(state))) {
+    adoptRemoteState(body.data, remoteAt);
     action = 'adopted';
   } else if (sync.dirty && hasRemote && remoteAt > sync.updatedAt && stateHasData(state)) {
     sync.conflict = { updatedAt: remoteAt, data: body.data };
@@ -803,17 +818,13 @@ function initSync() {
   startSyncPolling();
   const savedCode = readSyncCode();
   if (!savedCode) {
-    // First visit on this device: generate a new Sync Code automatically.
-    const code = generateSyncCode();
-    writeSyncCode(code);
-    sync.syncCode = code;
+    sync.syncCode = '';
     sync.enabled = false;
     sync.status = 'off';
     updateSyncUI();
-    showToast(`Sync Code generated: ${code}. Share it to link devices, or enter an existing code to join a copy.`, 'key');
     return;
   }
-  // Try the saved code against the server.
+  // A saved Sync Code stays on this device. Try it against the server.
   sync.syncCode = savedCode;
   sync.enabled = true;
   sync.status = 'syncing';
@@ -826,40 +837,107 @@ function initSync() {
       }
       return;
     }
-    if (result.kind === 'auth') {
-      writeSyncCode('');
-      sync.syncCode = '';
+    if (result.kind === 'unavailable') {
       sync.enabled = false;
       sync.status = 'off';
-      updateSyncUI();
-      openSyncCodeModal({ mode: 'startup', notice: 'Saved Sync Code was rejected. Enter the current code.' });
-    } else if (result.kind === 'unavailable') {
-      sync.enabled = false;
-      sync.status = 'off';
-      updateSyncUI();
+    } else if (result.kind === 'server') {
+      sync.status = 'error';
+      sync.error = result.message || '';
     } else {
-      sync.status = 'offline';
-      updateSyncUI();
+      sync.status = 'off';
     }
+    updateSyncUI();
   }).catch(() => {
     sync.status = navigator.onLine === false ? 'offline' : 'error';
     updateSyncUI();
   });
 }
 
-async function syncNow() {
-  if (!sync.enabled || !sync.syncCode) { openSyncCodeModal({ mode: 'settings' }); return; }
-  if (navigator.onLine === false) {
-    sync.status = 'offline';
-    updateSyncUI();
-    showToast('Offline. Sync will start when online.', 'cloud', 'error');
-    return;
+async function createNewSyncCode() {
+  if (sync.busy) {
+    showToast('Sync is busy. Try again in a moment.', 'cloud', 'error');
+    return { ok: false };
   }
-  const wasDirty = sync.dirty;
-  if (wasDirty) await pushState(); else await pullState();
-  if (sync.status === 'synced') showToast(wasDirty ? 'Changes saved to the cloud.' : 'You are up to date.', 'cloud');
-  else   if (sync.status === 'locked') showToast('Sync code rejected. Enter the current code.', 'lock', 'error');
-  else if (sync.status === 'offline' || sync.status === 'error') showToast(sync.error || 'Could not reach the cloud.', 'cloud', 'error');
+  if (navigator.onLine === false) {
+    showToast('Offline. Connect to the internet to create a Sync Code.', 'cloud', 'error');
+    return { ok: false };
+  }
+  const code = generateSyncCode();
+  sync.busy = true;
+  try {
+    const res = await fetch(apiUrl(code), {
+      method: 'PUT',
+      headers: apiHeaders(code),
+      cache: 'no-store',
+      body: JSON.stringify({ code, data: state })
+    });
+    let body = null; try { body = await res.json(); } catch (err) { body = null; }
+    if (!res.ok || !body || !body.ok) throw new Error((body && body.error) || `Could not create the Sync Code (${res.status})`);
+    clearTimeout(sync.pushTimer);
+    writeSyncCode(code);
+    sync.syncCode = code;
+    sync.enabled = true;
+    sync.status = 'synced';
+    sync.error = '';
+    sync.conflict = null;
+    sync.updatedAt = Number(body.updatedAt) || Date.now();
+    sync.lastSyncAt = Date.now();
+    sync.dirty = false;
+    sync.touchedAt = 0;
+    sync.rev += 1;
+    writeSyncMeta({ updatedAt: sync.updatedAt, dirty: false, touchedAt: 0 });
+    startSyncPolling();
+    updateSyncUI();
+    renderView();
+    showToast(`Sync Code created: ${code}`, 'key');
+    return { ok: true, code };
+  } catch (err) {
+    if (!sync.enabled) sync.status = 'off';
+    updateSyncUI();
+    showToast((err && err.message) || 'Could not create the Sync Code.', 'cloud', 'error');
+    return { ok: false };
+  } finally {
+    sync.busy = false;
+  }
+}
+
+async function connectSyncCode(rawCode) {
+  const code = normalizeSyncCode(rawCode);
+  if (!code) return { ok: false, message: 'Enter a 6-character Sync Code.' };
+  if (code.length < 4) return { ok: false, message: 'Enter a 6-character Sync Code.' };
+  if (navigator.onLine === false) return { ok: false, message: 'Offline. Connect to the internet to link this device.' };
+  if (sync.busy) return { ok: false, message: 'Sync is busy. Try again in a moment.' };
+  sync.busy = true;
+  let res, body = null;
+  try {
+    res = await fetch(apiUrl(code), { method: 'GET', headers: apiHeaders(code), cache: 'no-store' });
+    try { body = await res.json(); } catch (err) { body = null; }
+  } catch (err) {
+    sync.busy = false;
+    return { ok: false, message: 'Network unavailable. Try again when you are online.' };
+  }
+  sync.busy = false;
+  if (!res.ok || !body || !body.ok) {
+    if (res.status === 404 || res.status === 405) return { ok: false, message: 'Cloud sync is not available on this address.' };
+    return { ok: false, message: (body && body.error) || `Cloud sync is not ready (error ${res.status}).` };
+  }
+  const remoteAt = Number(body.updatedAt) || 0;
+  if (!body.data || !remoteAt) return { ok: false, message: 'No data found for this Sync Code. Check the code and try again.' };
+  clearTimeout(sync.pushTimer);
+  writeSyncCode(code);
+  sync.syncCode = code;
+  sync.enabled = true;
+  sync.error = '';
+  sync.conflict = null;
+  sync.rev += 1;
+  adoptRemoteState(body.data, remoteAt);
+  sync.status = 'synced';
+  sync.lastSyncAt = Date.now();
+  startSyncPolling();
+  updateSyncUI();
+  renderView();
+  showToast('Device linked. Cloud data loaded onto this device.', 'cloud');
+  return { ok: true, code };
 }
 
 function resolveSyncConflict(useCloud) {
@@ -888,24 +966,6 @@ function resolveSyncConflict(useCloud) {
     if (saved) showToast('This device now matches the cloud.', 'cloud');
     else if (sync.status !== 'conflict') showToast('Could not save to the cloud. Try again.', 'cloud', 'error');
   });
-}
-
-function disconnectSync() {
-  if (!window.confirm('Disconnect cloud sync on this device? Local data stays on this device; the cloud copy is not deleted.')) return;
-  writeSyncCode('');
-  clearTimeout(sync.pushTimer);
-  sync.syncCode = '';
-  sync.enabled = false;
-  sync.status = 'off';
-  sync.error = '';
-  sync.dirty = false;
-  sync.conflict = null;
-  sync.updatedAt = 0;
-  sync.lastSyncAt = 0;
-  writeSyncMeta({ updatedAt: 0, dirty: false, touchedAt: 0 });
-  updateSyncUI();
-  renderView();
-  showToast('Cloud sync disconnected. Your Sync Code is cleared from this browser.', 'cloud');
 }
 
 /* ---------- Toast ---------- */
@@ -1003,135 +1063,6 @@ function setModalError(message) {
   err.textContent = message;
   err.classList.add('is-visible');
   err.scrollIntoView({ block: 'nearest' });
-}
-
-/* ---------- Sync Code modal (cloud sync unlock) ---------- */
-
-let syncCodeModalState = null;
-
-function openSyncCodeModal(opts = {}) {
-  const root = $('#modalRoot');
-  if (!root) return;
-  const mode = opts.mode === 'settings' ? 'settings' : 'startup';
-  const prev = document.activeElement;
-  const savedCode = opts.prefillCode || readSyncCode();
-  const showExisting = savedCode ? `<div class="sync-code-display"><span class="sync-code-label">Your Sync Code</span><input class="sync-code-input" id="existingSyncCode" type="text" readonly value="${esc(savedCode)}"><button class="btn btn-ghost btn-sm" type="button" data-action="copy-sync-code">${icon('download', 14)} Copy code</button></div>` : '';
-  root.innerHTML = `
-    <div class="modal-overlay sync-code-overlay" data-sync-code-overlay>
-      <div class="modal sync-code-modal" role="dialog" aria-modal="true" aria-labelledby="syncCodeTitle" tabindex="-1">
-        <div class="sync-code-head">
-          <span class="sync-code-badge" aria-hidden="true">${icon('key', 24)}</span>
-          <p class="sync-code-eyebrow">Cloud sync</p>
-          <h2 class="sync-code-title" id="syncCodeTitle">${mode === 'startup' && !savedCode ? 'Your Sync Code is ready' : 'Connect with a Sync Code'}</h2>
-          <p class="sync-code-sub">Each device gets a unique Sync Code. Share it to link devices, or enter an existing code to join that copy.</p>
-        </div>
-        <form class="sync-code-form" id="syncCodeForm" novalidate autocomplete="off">
-          ${showExisting ? `<div class="sync-code-section"><p class="sync-code-section-title">Your code (auto-generated on this device)</p>${showExisting}</div>` : ''}
-          <div class="sync-code-section">
-            <p class="sync-code-section-title">${savedCode ? 'Enter an existing Sync Code to join that copy' : 'Generate or enter a Sync Code'}</p>
-            <label class="sync-code-label" for="syncCodeInput">Sync Code</label>
-            <input class="sync-code-input" id="syncCodeInput" name="syncCode" type="text" maxlength="64" placeholder="e.g. K7P92M" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="syncCodeError" value="${savedCode || ''}">
-            <div class="sync-code-error${opts.notice ? ' is-visible' : ''}" id="syncCodeError" role="alert">${esc(opts.notice || '')}</div>
-            ${!savedCode ? `<button class="btn btn-secondary btn-block" type="button" data-action="generate-sync-code">${icon('key', 15)} Generate new code</button>` : ''}
-          </div>
-          <button class="btn btn-primary btn-lg btn-block sync-code-submit" type="submit" id="syncCodeSubmit">${icon('cloud', 18)} <span id="syncCodeSubmitText">${savedCode ? 'Connect to cloud' : 'Create and connect'}</span></button>
-          <button class="sync-code-skip" type="button" id="syncCodeSkip">${mode === 'startup' ? 'Continue without cloud sync' : 'Cancel'}</button>
-        </form>
-        <div class="sync-code-foot">${icon('shield', 15)}<span>Your Sync Code is saved in this browser only and sent with each sync request. Each code is its own private dataset in Cloudflare D1.</span></div>
-      </div>
-    </div>`;
-  syncCodeModalState = { mode, prev, busy: false };
-  document.body.classList.add('modal-open');
-  const overlay = $('[data-sync-code-overlay]', root);
-  const form = $('#syncCodeForm', root);
-  const input = $('#syncCodeInput', root);
-  if (input) input.addEventListener('input', () => { input.value = input.value.toUpperCase().replace(/\s+/g, ''); });
-  const error = $('#syncCodeError', root);
-  const submit = $('#syncCodeSubmit', root);
-  const submitText = $('#syncCodeSubmitText', root);
-  const setError = (msg) => { error.textContent = msg || ''; error.classList.toggle('is-visible', !!msg); };
-
-  $('#syncCodeSkip', root).addEventListener('click', () => closeSyncCodeModal());
-  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay && mode === 'settings') closeSyncCodeModal(); });
-
-  const genBtn = $('[data-action="generate-sync-code"]', root);
-  if (genBtn) genBtn.addEventListener('click', () => {
-    const newCode = generateSyncCode();
-    writeSyncCode(newCode);
-    input.value = newCode;
-    input.focus(); input.select();
-    showToast(`New Sync Code: ${newCode}`, 'key');
-  });
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!syncCodeModalState || syncCodeModalState.busy) return;
-    const code = input.value.trim().toUpperCase().replace(/\s+/g, '');
-    if (!code) { setError('Enter a Sync Code.'); input.focus(); return; }
-    if (code.length < 4) { setError('Sync Code must be at least 4 characters.'); input.focus(); input.select(); return; }
-    input.value = code;
-    syncCodeModalState.busy = true;
-    submit.disabled = true;
-    submit.classList.add('is-busy');
-    if (submitText) submitText.textContent = 'Connecting…';
-    setError('');
-    let result;
-    try {
-      result = await verifyAndConnect(code);
-    } catch (err) {
-      // No connection: keep the code on this device and work offline from the local cache.
-      writeSyncCode(code);
-      sync.syncCode = code;
-      sync.enabled = true;
-      sync.status = 'offline';
-      sync.error = '';
-      closeSyncCodeModal();
-      renderView();
-      showToast('Offline. Sync Code saved; sync starts when you reconnect.', 'cloud');
-      return;
-    }
-    if (!syncCodeModalState) return;
-    syncCodeModalState.busy = false;
-    submit.disabled = false;
-    submit.classList.remove('is-busy');
-    if (submitText) submitText.textContent = savedCode ? 'Connect to cloud' : 'Create and connect';
-    if (!result.ok) {
-      setError(result.message || 'Could not connect. Try again.');
-      input.focus();
-      input.select();
-      return;
-    }
-
-    // Save the connected code persistently.
-    writeSyncCode(code);
-    closeSyncCodeModal();
-    renderView();
-    if (result.action === 'adopted') showToast('Connected. Cloud copy loaded onto this device.', 'cloud');
-    else if (result.action === 'pushed') showToast('Connected. Syncing this device with the cloud.', 'cloud');
-    else if (result.action === 'pending') showToast('Sync Code accepted. Sync will finish when online.', 'cloud');
-    else showToast('Cloud sync connected.', 'cloud');
-  });
-
-  requestAnimationFrame(() => {
-    overlay.classList.add('is-open');
-    if (opts.prefillCode) {
-      input.focus({ preventScroll: true }); input.select();
-    } else if (!savedCode) {
-      const genBtn2 = $('[data-action="generate-sync-code"]', root);
-      if (genBtn2) genBtn2.focus({ preventScroll: true });
-    } else {
-      input.focus({ preventScroll: true });
-    }
-  });
-}
-
-function closeSyncCodeModal() {
-  const root = $('#modalRoot');
-  const prev = syncCodeModalState ? syncCodeModalState.prev : null;
-  syncCodeModalState = null;
-  if (root) root.innerHTML = '';
-  document.body.classList.remove('modal-open');
-  if (prev && document.contains(prev)) prev.focus({ preventScroll: true });
 }
 
 /* ---------- Shell / routing ---------- */
@@ -2858,8 +2789,12 @@ function renderSettings() {
     </header>
 
     <div class="settings-grid">
-      <section class="card settings-card settings-wide" aria-labelledby="syncSettingsTitle">
-        <div class="settings-head"><p class="eyebrow-sm">Cloud sync</p><h2 class="card-title" id="syncSettingsTitle">Cloud sync</h2><p class="card-sub">Sync Codes are unique per device or shared copy. Each code is its own private dataset in Cloudflare D1. Enter a code once on each device to link them.</p></div>
+      <section class="card settings-card settings-wide sync-card" aria-labelledby="syncSettingsTitle">
+        <div class="settings-head">
+          <p class="eyebrow-sm">Cloud sync</p>
+          <h2 class="card-title" id="syncSettingsTitle">Cloud Sync</h2>
+          <p class="card-sub">Each Sync Code is a private copy in Cloudflare D1. Create a code on this device, or enter a code from another device to link them.</p>
+        </div>
         <div class="sync-row">
           <span class="sync-badge" data-sync-pill data-sync-tone="${status.tone}"><i class="sync-dot" aria-hidden="true"></i><span data-sync-label>${esc(status.label)}</span></span>
           <span class="sync-detail" data-sync-detail>${esc(status.detail)}</span>
@@ -2871,35 +2806,27 @@ function renderSettings() {
             <button class="btn btn-secondary btn-sm" type="button" data-action="sync-use-cloud">${icon('cloud', 15)} Use cloud copy</button>
           </div>
         </div>` : ''}
-        <div class="sync-actions">
-          <button class="btn btn-primary btn-sm" type="button" data-action="sync-now">${icon('reset', 15)} Sync now</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-action="sync-code">${icon(sync.enabled ? 'key' : 'cloud', 15)} ${sync.enabled ? 'Change Sync Code' : 'Enter Sync Code'}</button>
-          ${sync.enabled ? `<button class="btn btn-ghost btn-sm" type="button" data-action="sync-disconnect">${icon('x', 15)} Disconnect</button>` : ''}
-        </div>
-        <div class="settings-note">${icon('shield', 16)}<span>Your Sync Code is kept in this browser's localStorage and sent with each sync request as an <code>X-Tracker-Sync-Code</code> header. Each code is its own private row in Cloudflare D1 — there is no shared PIN.</span></div>
-      </section>
-
-      <section class="card settings-card" aria-labelledby="syncCodeSettingsTitle">
-        <div class="settings-head"><p class="eyebrow-sm">Sync Code</p><h2 class="card-title" id="syncCodeSettingsTitle">Your Sync Code</h2><p class="card-sub">This device's code. Share it to link another device to this copy, or enter a friend's code to join their copy.</p></div>
-        ${currentCode ? `
-          <div class="sync-code-card">
-            <div class="sync-code-display">
-              <span class="sync-code-label">This device's Sync Code</span>
-              <input class="sync-code-input" id="settingsSyncCode" type="text" readonly value="${esc(currentCode)}">
-              <button class="btn btn-secondary btn-sm" type="button" data-action="copy-sync-code">${icon('download', 14)} Copy code</button>
+        <div class="sync-option">
+          <p class="sync-option-title">Option 1 — Create a New Sync Code</p>
+          <p class="sync-option-desc">Creates a 6-character code and saves this device's data to Cloudflare D1 right away.</p>
+          ${currentCode ? `<div class="sync-code-badge-wrap">
+            <span class="sync-code-badge-label">Your active Sync Code</span>
+            <div class="sync-code-badge-row">
+              <span class="sync-code-badge" id="settingsSyncCode" data-code="${esc(currentCode)}">${esc(currentCode)}</span>
+              <button class="btn btn-secondary btn-sm sync-copy-btn" type="button" data-action="copy-sync-code">${icon('download', 14)} Copy code</button>
             </div>
-            <p class="settings-note settings-sm">${icon('key', 14)}<span>Share this code with a friend. They enter it on their device to join this same data copy. Each code is its own private dataset.</span></p>
-          </div>` : `
-          <div class="sync-code-card sync-code-empty">
-            <p>No Sync Code on this device yet. Enter one below or generate a new one.</p>
-          </div>`}
-        <div class="sync-code-section">
-          <p class="sync-code-section-title">${currentCode ? 'Enter a different Sync Code to join another copy' : 'Enter or generate a Sync Code'}</p>
-          <label class="sync-code-label" for="settingsSyncCodeInput">Sync Code</label>
-          <input class="sync-code-input" id="settingsSyncCodeInput" type="text" maxlength="64" placeholder="e.g. K7P92M" autocomplete="off" autocapitalize="off" spellcheck="false">
-          <button class="btn btn-secondary btn-sm" type="button" data-action="generate-sync-code-settings">${icon('key', 14)} Generate new</button>
-          <button class="btn btn-primary btn-sm" type="button" data-action="connect-sync-code-settings">${icon('cloud', 14)} Connect</button>
+          </div>` : ''}
+          <button class="btn btn-primary btn-sm" type="button" data-action="generate-sync-code">${icon('key', 14)} Generate Sync Code</button>
         </div>
+        <div class="sync-option">
+          <p class="sync-option-title">Option 2 — Link Another Device</p>
+          <p class="sync-option-desc">Enter the 6-character Sync Code from your other device.</p>
+          <div class="sync-link-row">
+            <input class="sync-code-input" id="settingsSyncCodeInput" type="text" maxlength="6" placeholder="Enter 6-character code" aria-label="Enter 6-character Sync Code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <button class="btn btn-primary btn-sm" type="button" data-action="connect-sync-code-settings">${icon('cloud', 14)} Connect</button>
+          </div>
+        </div>
+        <div class="settings-note">${icon('shield', 16)}<span>Your Sync Code stays saved in this browser's localStorage. Each sync request sends it as the <code>code</code> URL parameter and the <code>X-Sync-Code</code> header. Each code is its own private row in Cloudflare D1. There is no shared PIN.</span></div>
       </section>
 
       <section class="card settings-card" aria-labelledby="timerSettingsTitle">
@@ -3225,44 +3152,47 @@ function handleAction(action, el) {
     case 'export-data': exportData(); break;
     case 'import-data': { const input = $('#importFile'); if (input) { input.value = ''; input.click(); } break; }
     case 'reset-data': resetAllData(); break;
-    case 'sync-now': syncNow(); break;
     case 'sync-keep-local': resolveSyncConflict(false); break;
     case 'sync-use-cloud': resolveSyncConflict(true); break;
-    case 'sync-code': openSyncCodeModal({ mode: 'settings' }); break;
-    case 'sync-disconnect': disconnectSync(); break;
     case 'copy-sync-code': {
-      const input = $('#settingsSyncCode') || $('#existingSyncCode') || $('#syncCodeInput');
-      if (!input) break;
-      try { navigator.clipboard.writeText(input.value); showToast('Sync Code copied to clipboard.', 'download'); }
-      catch (err) { input.select(); document.execCommand('copy'); showToast('Sync Code selected. Copy it manually.', 'download'); }
+      const badge = $('#settingsSyncCode');
+      if (!badge) break;
+      const code = badge.dataset.code || badge.textContent.trim();
+      const done = () => showToast('Sync Code copied to clipboard.', 'download');
+      const fallback = () => {
+        try {
+          const area = document.createElement('textarea');
+          area.value = code; area.setAttribute('readonly', ''); area.style.position = 'fixed'; area.style.opacity = '0';
+          document.body.appendChild(area); area.select();
+          const ok = document.execCommand('copy');
+          area.remove();
+          showToast(ok ? 'Sync Code copied to clipboard.' : `Sync Code: ${code}`, 'download');
+        } catch (err) { showToast(`Sync Code: ${code}`, 'key'); }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done).catch(fallback);
+      else fallback();
       break;
     }
     case 'generate-sync-code': {
-      const newCode = generateSyncCode();
-      writeSyncCode(newCode);
-      const input = $('#syncCodeInput');
-      if (input) { input.value = newCode; input.focus(); input.select(); }
-      showToast(`New Sync Code: ${newCode}`, 'key');
-      break;
-    }
-    case 'generate-sync-code-settings': {
-      const newCode = generateSyncCode();
-      writeSyncCode(newCode);
-      const input = $('#settingsSyncCodeInput');
-      if (input) { input.value = newCode; input.focus(); input.select(); }
-      showToast(`New Sync Code: ${newCode}`, 'key');
-      renderView();
+      if (el.disabled) break;
+      el.disabled = true;
+      createNewSyncCode().finally(() => { if (document.contains(el)) el.disabled = false; });
       break;
     }
     case 'connect-sync-code-settings': {
       const input = $('#settingsSyncCodeInput');
       if (!input) break;
-      const code = input.value.trim().toUpperCase().replace(/\s+/g, '');
-      if (!code) { showToast('Enter a Sync Code.', 'alert', 'error'); return; }
-      if (code.length < 4) { showToast('Sync Code must be at least 4 characters.', 'alert', 'error'); return; }
-      input.value = '';
-      if (!window.confirm(`Connect to Sync Code "${code}"? This device will join that copy. If you have local data, you may get a conflict prompt.`)) return;
-      openSyncCodeModal({ mode: 'settings', prefillCode: code });
+      const code = normalizeSyncCode(input.value);
+      if (code.length < 4) { showToast('Enter the 6-character Sync Code from your other device.', 'alert', 'error'); input.focus(); return; }
+      input.value = code;
+      el.disabled = true;
+      connectSyncCode(code).then((result) => {
+        if (!result.ok) {
+          showToast(result.message || 'Could not link this device. Try again.', 'alert', 'error');
+          const still = $('#settingsSyncCodeInput');
+          if (still) { still.focus(); still.select(); }
+        }
+      }).finally(() => { if (document.contains(el)) el.disabled = false; });
       break;
     }
 
@@ -3389,6 +3319,7 @@ function initEvents() {
 
   document.addEventListener('input', (e) => {
     const el = e.target;
+    if (el && el.id === 'settingsSyncCodeInput') el.value = el.value.toUpperCase().replace(/\s+/g, '').slice(0, 6);
     if (el && el.dataset) handleInput(el);
   });
 
@@ -3398,19 +3329,6 @@ function initEvents() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if (syncCodeModalState) {
-      if (e.key === 'Escape') { e.preventDefault(); closeSyncCodeModal(); return; }
-      if (e.key === 'Tab') {
-        const modal = $('.sync-code-modal');
-        if (!modal) return;
-        const focusables = $$('button:not([disabled]), input:not([disabled])', modal).filter((n) => n.offsetParent !== null);
-        if (!focusables.length) return;
-        const first = focusables[0], last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-      }
-      return;
-    }
     if (modalState) {
       if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
       if (e.key === 'Tab') {

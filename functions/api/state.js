@@ -1,17 +1,20 @@
 // Cloudflare Pages Function: /api/state
 // Stores the whole app state as one JSON row in D1 (binding: DB).
 // Contract with app.js (both sides must stay in sync):
-//   - Header: SYNC_CODE_HEADER = 'x-tracker-sync-code'
+//   - Sync code is sent as:
+//       * URL query parameter: /api/state?code=V4ZMW2
+//       * Request header: X-Sync-Code (also accepts x-tracker-sync-code)
+//       * JSON body field: code (on PUT/POST)
 //   - D1 table: app_state, PRIMARY KEY (sync_code)
-//   - GET returns 404 when the sync_code row does not exist.
+//   - GET returns { ok: true, data: null } when the code has no row yet.
 //   - PUT/POST creates the row if it does not exist.
-//   - No global PIN — each sync_code is its own private dataset.
+//   - No global PIN. Each sync_code is its own private dataset.
 
 const MAX_BODY_BYTES = 1500000;
 const MAX_FAILURES = 8;
 const FAIL_WINDOW_MS = 10 * 60 * 1000;
 const MAX_SYNC_CODE_LENGTH = 64;
-const SYNC_CODE_HEADER = 'x-tracker-sync-code';
+const SYNC_CODE_HEADERS = ['x-sync-code', 'x-tracker-sync-code'];
 
 // Simple per-isolate guard: slow down abuse. D1 still holds the data.
 const failures = new Map();
@@ -44,8 +47,23 @@ function json(body, status = 200, extra = {}) {
   });
 }
 
-function syncCodeFromRequest(request) {
-  return (request.headers.get(SYNC_CODE_HEADER) || '').trim().toUpperCase();
+function normalizeCode(value) {
+  if (typeof value !== 'string') return '';
+  return value.trim().toUpperCase();
+}
+
+function codeFromRequest(request, url, body) {
+  let code = url.searchParams.get('code');
+  if (!code) {
+    for (const name of SYNC_CODE_HEADERS) {
+      code = request.headers.get(name);
+      if (code) break;
+    }
+  }
+  if (!code && body && typeof body === 'object' && !Array.isArray(body)) {
+    code = body.code;
+  }
+  return normalizeCode(code);
 }
 
 function validateSyncCode(code) {
@@ -57,7 +75,7 @@ function validateSyncCode(code) {
 }
 
 async function readState(env, syncCode) {
-  const row = await env.DB.prepare('SELECT data, updated_at FROM app_state WHERE sync_code = ?1').first();
+  const row = await env.DB.prepare('SELECT data, updated_at FROM app_state WHERE sync_code = ?1').bind(syncCode).first();
   if (!row) return { data: null, updatedAt: 0 };
   let data = null;
   try { data = JSON.parse(row.data); } catch (err) { data = null; }
@@ -77,6 +95,7 @@ async function writeState(env, syncCode, data) {
 export async function onRequest(context) {
   const { request, env } = context;
   const method = request.method.toUpperCase();
+  const url = new URL(request.url);
 
   if (method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: { allow: 'GET, PUT, POST, OPTIONS', 'cache-control': 'no-store' } });
@@ -86,13 +105,6 @@ export async function onRequest(context) {
     return json({ ok: false, error: 'Database is not connected. Add a D1 binding named DB to this Pages project.' }, 500);
   }
 
-  // Validate sync code before anything else (no global PIN).
-  const syncCode = syncCodeFromRequest(request);
-  const codeError = validateSyncCode(syncCode);
-  if (codeError) {
-    return json({ ok: false, error: codeError }, 400);
-  }
-
   const key = clientKey(request);
   const attempts = failureEntry(key);
   if (attempts.count >= MAX_FAILURES) {
@@ -100,14 +112,16 @@ export async function onRequest(context) {
     return json({ ok: false, error: 'Too many requests. Try again later.' }, 429, { 'retry-after': String(retry) });
   }
 
-  // Each sync code is its own private dataset — check it exists for GET,
-  // allow PUT/POST to create it on first use.
   try {
     if (method === 'GET') {
+      const syncCode = codeFromRequest(request, url, null);
+      const codeError = validateSyncCode(syncCode);
+      if (codeError) return json({ ok: false, error: codeError }, 400);
+
       const state = await readState(env, syncCode);
-      if (!state.data) {
-        return json({ ok: false, error: 'No data found for this Sync Code. Generate a code in the app first.' }, 404);
-      }
+      // A brand-new code has no row yet. Return ok with null data so the
+      // frontend can create and save the row right away.
+      if (!state.data) return json({ ok: true, data: null, updatedAt: 0 });
       return json({ ok: true, data: state.data, updatedAt: state.updatedAt });
     }
 
@@ -123,6 +137,11 @@ export async function onRequest(context) {
       try { parsed = JSON.parse(raw); } catch (err) {
         return json({ ok: false, error: 'Body must be valid JSON.' }, 400);
       }
+
+      const syncCode = codeFromRequest(request, url, parsed);
+      const codeError = validateSyncCode(syncCode);
+      if (codeError) return json({ ok: false, error: codeError }, 400);
+
       const data = parsed && typeof parsed === 'object' && !Array.isArray(parsed) && 'data' in parsed ? parsed.data : parsed;
       if (!data || typeof data !== 'object' || Array.isArray(data)) {
         return json({ ok: false, error: 'Body must contain a state object.' }, 400);
