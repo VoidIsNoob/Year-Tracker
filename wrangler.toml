@@ -4,6 +4,8 @@
 # 3. Apply the schema:           wrangler d1 execute year-tracker-2027 --file=./schema.sql --remote
 # 4. No global PIN needed. Each device uses its own Sync Code. The API validates sync_code against D1 rows.
 # 5. Deploy:                     wrangler pages deploy .
+# 6. Rate limiting across Worker isolates: add a Cloudflare WAF rate limiting rule on a custom domain.
+#    See docs/waf-rate-limit.md for the dashboard steps and the rule values.
 
 name = "year-tracker-2027"
 compatibility_date = "2026-12-01"

@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#7F011F">
   <meta name="color-scheme" content="light">
-  <meta name="description" content="A private, offline-friendly 2027 daily and year tracker with habits, focus timer, football stats, study hub, and a garden.">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="A private, offline-friendly 2027 daily and year tracker with habits, focus timer, custom trackers, study hub, and a garden.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -51,8 +53,8 @@
         <button class="nav-item" type="button" data-view="overview">
           <span class="nav-ico" data-icon="overview"></span><span>Year Overview</span>
         </button>
-        <button class="nav-item" type="button" data-view="football">
-          <span class="nav-ico" data-icon="football"></span><span>Football Stats</span>
+        <button class="nav-item" type="button" data-view="trackers">
+          <span class="nav-ico" data-icon="trackers"></span><span>Trackers</span>
         </button>
         <button class="nav-item" type="button" data-view="study">
           <span class="nav-ico" data-icon="study"></span><span>Student Hub</span>
@@ -66,6 +68,10 @@
       </nav>
 
       <div class="sidebar-foot">
+        <button class="theme-toggle side-theme" type="button" data-action="toggle-theme" aria-label="Toggle light and dark mode">
+          <span class="theme-toggle-ico" data-theme-icon></span>
+          <span class="theme-toggle-copy"><span class="theme-toggle-label">Appearance</span><span class="theme-toggle-sub" data-theme-label>System</span></span>
+        </button>
         <button class="sync-pill" type="button" data-view="settings" data-sync-pill aria-label="Cloud sync status. Open sync settings.">
           <span class="sync-ico" data-sync-ico data-icon="cloud"></span>
           <span class="sync-copy"><span class="sync-label" data-sync-label>Sync off</span><span class="sync-sub" data-sync-sub>Add a Sync Code in Settings</span></span>
@@ -99,6 +105,7 @@
         <span class="brand-text"><span class="brand-year">2027</span><span class="brand-sub">Tracker</span></span>
       </a>
       <div class="mobile-top-actions">
+        <button class="icon-btn mobile-theme" type="button" data-action="toggle-theme" aria-label="Toggle light and dark mode" data-theme-icon-btn></button>
         <button class="icon-btn mobile-sync" type="button" data-view="settings" data-sync-pill aria-label="Cloud sync status. Open sync settings.">
           <span data-sync-ico data-icon="cloud"></span><i class="sync-dot" data-sync-dot aria-hidden="true"></i>
         </button>
@@ -108,6 +115,14 @@
 
     <main id="mainContent" class="main-content" tabindex="-1">
       <div id="viewRoot"></div>
+      <footer class="app-footer">
+        <p>Your data stays on your device unless you turn on cloud sync.</p>
+        <div class="app-footer-links">
+          <button class="footer-link" type="button" data-action="open-privacy">Privacy Policy</button>
+          <span aria-hidden="true">·</span>
+          <button class="footer-link" type="button" data-action="open-terms">Terms of Use</button>
+        </div>
+      </footer>
     </main>
   </div>
 
@@ -115,7 +130,7 @@
     <button class="bottom-item" type="button" data-view="day"><span class="bottom-ico" data-icon="clock"></span><span>Day</span></button>
     <button class="bottom-item" type="button" data-view="habits"><span class="bottom-ico" data-icon="habits"></span><span>Habits</span></button>
     <button class="bottom-item" type="button" data-view="overview"><span class="bottom-ico" data-icon="overview"></span><span>Year</span></button>
-    <button class="bottom-item" type="button" data-view="football"><span class="bottom-ico" data-icon="football"></span><span>Football</span></button>
+    <button class="bottom-item" type="button" data-view="trackers"><span class="bottom-ico" data-icon="trackers"></span><span>Trackers</span></button>
     <button class="bottom-item" type="button" data-view="study"><span class="bottom-ico" data-icon="study"></span><span>Study</span></button>
     <button class="bottom-item" type="button" data-view="garden"><span class="bottom-ico" data-icon="garden"></span><span>Garden</span></button>
     <button class="bottom-item" type="button" data-view="budget"><span class="bottom-ico" data-icon="wallet"></span><span>Money</span></button>

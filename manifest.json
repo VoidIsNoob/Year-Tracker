@@ -2,7 +2,7 @@
   "id": "/",
   "name": "2027 Daily + Year Tracker",
   "short_name": "2027 Tracker",
-  "description": "A private 2027 daily and year tracker with habits, focus timer, football stats, study hub, and a garden.",
+  "description": "A private 2027 daily and year tracker with habits, focus timer, custom trackers, study hub, and a garden.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
