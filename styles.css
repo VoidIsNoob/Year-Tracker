@@ -1574,53 +1574,54 @@ img, svg { display: block; }
 .garden-note { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
 .garden-note .ico { color: var(--amber); flex: none; }
 
-.garden-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.plot {
+.garden-bed { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.planter-stage {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  border-radius: 20px;
+  border-radius: 22px;
   border: 1px solid var(--border);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--bg-card) 40%, transparent), color-mix(in srgb, var(--bg-card) 0%, transparent) 44%), var(--surface);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--bg-card) 50%, transparent), 0 16px 34px -28px rgba(74, 0, 18, 0.45);
-  overflow: hidden;
-  transition: border-color 0.18s ease, transform 0.18s ease;
-}
-.plot:hover { border-color: var(--border-strong); transform: translateY(-2px); }
-.plot-empty { border-style: dashed; background: color-mix(in srgb, var(--bg-subtle) 30%, transparent); box-shadow: none; }
-.plot-empty:hover { background: color-mix(in srgb, var(--bg-subtle) 55%, transparent); }
-.plot-scene {
-  position: relative;
-  height: 156px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  padding: 8px 6px 2px;
   overflow: hidden;
   background:
-    radial-gradient(120px 88px at 70% 18%, color-mix(in srgb, var(--amber) 18%, transparent), transparent 70%),
-    linear-gradient(180deg, var(--bg-subtle) 0%, var(--bg-subtle) 55%, var(--bg-subtle-2) 100%);
+    radial-gradient(440px 220px at 72% 10%, color-mix(in srgb, var(--amber) 16%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--bg-subtle) 0%, color-mix(in srgb, var(--bg-subtle) 68%, var(--bg-subtle-2)) 58%, var(--bg-subtle-2) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--bg-card) 50%, transparent), 0 16px 34px -28px rgba(74, 0, 18, 0.45);
 }
-.plot-empty .plot-scene { background: linear-gradient(180deg, color-mix(in srgb, var(--bg-subtle) 65%, transparent) 0%, color-mix(in srgb, var(--bg-subtle-2) 80%, transparent) 100%); height: 132px; }
-.plot-scene::after { content: ""; position: absolute; inset: auto 0 0 0; height: 22px; background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.1)); pointer-events: none; }
-.plot-scene svg { position: relative; z-index: 1; width: 144px; height: 150px; max-width: 100%; }
-.plot-empty .plot-scene svg { width: 130px; height: 136px; }
-.plot-top { position: absolute; z-index: 2; inset: 10px 10px auto 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none; }
-.plot-top > * { pointer-events: auto; }
-.stage-chip { display: inline-flex; align-items: center; max-width: 100%; padding: 4px 9px; border-radius: 999px; background: color-mix(in srgb, var(--bg-card) 86%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 16%, transparent); backdrop-filter: blur(8px); font-size: 10.5px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: var(--wine); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.plot-remove { width: 28px; height: 28px; border-radius: 9px; background: color-mix(in srgb, var(--bg-card) 84%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent); color: var(--muted); backdrop-filter: blur(8px); }
-.plot-remove:hover { background: color-mix(in srgb, var(--coral) 15%, transparent); border-color: color-mix(in srgb, var(--coral) 30%, transparent); color: var(--danger); }
-.plot-remove .ico { width: 14px; height: 14px; }
-.plot-info { display: flex; flex-direction: column; gap: 9px; padding: 12px 13px 13px; flex: 1; }
-.plot-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
-.plot-name { font-family: var(--font-display); font-size: 18px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; color: var(--wine); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plot-growth-num { flex: none; font-size: 10.5px; font-weight: 700; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.plot-info .progress > span { background: color-mix(in srgb, var(--plant-accent, var(--green)) 76%, var(--text-primary)); }
-.plot-water { width: 100%; height: 36px; margin-top: 2px; font-size: 12.5px; }
-.plot-water .ico { width: 14px; height: 14px; }
-.plot-empty-info { padding: 12px 12px 13px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
-.plot-empty-label { font-size: 12px; font-weight: 700; color: var(--faint); }
-.plot-empty .btn { margin-top: 5px; height: 32px; padding: 0 12px; font-size: 12px; }
+.planter-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.garden-plant { cursor: pointer; outline: none; transition: filter 0.18s ease; }
+.garden-plant:hover { filter: brightness(1.04) drop-shadow(0 5px 5px rgba(42, 22, 12, 0.22)); }
+.garden-plant:focus-visible { outline: 2px solid var(--wine); outline-offset: 4px; border-radius: 18px; }
+.plant-ground-ring { fill: color-mix(in srgb, var(--amber) 26%, transparent); stroke: color-mix(in srgb, var(--amber) 72%, transparent); stroke-width: 1.6; opacity: 0; transition: opacity 0.2s ease; pointer-events: none; }
+.garden-plant.is-selected .plant-ground-ring { opacity: 1; }
+.garden-drop { opacity: 0; }
+.planter-stage.is-watering .garden-drop { animation: garden-drop-fall 1.35s ease-in both; }
+@keyframes garden-drop-fall {
+  0% { opacity: 0; transform: translateY(-24px); }
+  16% { opacity: 0.9; }
+  78% { opacity: 0.85; }
+  100% { opacity: 0; transform: translateY(190px); }
+}
+.plant-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 15px 17px;
+  border-radius: 20px;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg-card) 45%, transparent), color-mix(in srgb, var(--bg-card) 0%, transparent) 40%), var(--surface);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--bg-card) 55%, transparent), 0 16px 34px -28px rgba(74, 0, 18, 0.4);
+}
+.plant-card-main { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.plant-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.plant-card-title { font-family: var(--font-display); font-size: 21px; font-weight: 700; line-height: 1.18; letter-spacing: -0.02em; color: var(--wine); }
+.plant-card-sub { margin-top: 3px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.plant-card-meta { display: flex; flex-wrap: wrap; gap: 5px 16px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.plant-card-meta b { color: var(--text-2); font-weight: 700; margin-right: 3px; }
+.plant-card .progress > span { background: color-mix(in srgb, var(--amber) 78%, var(--text-primary)); }
+.plant-card-note { font-size: 12px; line-height: 1.5; color: var(--muted); }
+.plant-card-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: none; }
+.plant-card-actions .btn { height: 38px; }
+.plant-card-actions .btn .ico { width: 15px; height: 15px; }
 
 .rules-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .rule-card { padding: 17px 18px; display: flex; align-items: flex-start; gap: 12px; border-radius: 18px; }
@@ -1938,10 +1939,6 @@ img, svg { display: block; }
 
 /* ---------- Responsive ---------- */
 
-@media (max-width: 1260px) {
-  .garden-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
 @media (max-width: 1120px) {
   .stats-grid, .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .study-grid { grid-template-columns: 1fr; }
@@ -2023,7 +2020,6 @@ img, svg { display: block; }
   .overview-lower { grid-template-columns: 1fr; }
   .settings-grid { grid-template-columns: 1fr; }
   .rules-grid { grid-template-columns: 1fr; }
-  .garden-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 @media (max-width: 720px) {
@@ -2046,12 +2042,10 @@ img, svg { display: block; }
   .habit-summary-pct { font-size: 29px; }
   .habit-card { padding: 16px; }
   .mini-days.month { grid-template-columns: repeat(auto-fill, minmax(32px, 1fr)); gap: 5px; }
-  .garden-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
-  .plot-scene { height: 140px; }
-  .plot-empty .plot-scene { height: 120px; }
-  .plot-name { font-size: 16px; }
-  .plot-growth-num { font-size: 10px; }
-  .plot-info { padding: 11px 11px 12px; }
+  .planter-stage { padding: 6px 4px 2px; border-radius: 18px; }
+  .plant-card { padding: 14px; }
+  .plant-card-actions { width: 100%; }
+  .plant-card-actions .btn { flex: 1; }
   .garden-intro { flex-direction: column; align-items: flex-start; gap: 14px; padding: 19px; }
   .garden-intro-art { width: 100%; height: 112px; }
   .garden-intro-copy h2 { font-size: 23px; }
@@ -2109,14 +2103,6 @@ img, svg { display: block; }
   .pomo-dial { width: 204px; height: 204px; }
   .pomo-time { font-size: 43px; }
   .bottom-item { font-size: 9.5px; }
-  .plot-scene { height: 126px; }
-  .plot-empty .plot-scene { height: 110px; }
-  .plot-scene svg { width: 124px; height: 130px; }
-  .plot-top { inset: 8px 8px auto 8px; }
-  .stage-chip { font-size: 9px; padding: 3px 7px; letter-spacing: 0.04em; }
-  .plot-title-row { flex-direction: column; align-items: flex-start; gap: 2px; }
-  .plot-water { font-size: 11.5px; padding: 0 6px; gap: 4px; }
-  .plot-empty .btn { padding: 0 9px; font-size: 11.5px; }
   .picker-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .seed-art { width: 54px; height: 54px; }
   .seed-art svg { width: 54px; height: 54px; }
@@ -2137,12 +2123,12 @@ img, svg { display: block; }
 
 /* ---------- Typography: stats, timers, dates ---------- */
 .match-date, .exam-date, .form-score, .block-time, .hours-val, .habit-frac, .session-duration,
-.plot-growth-num, .day-dot .dot-num, .mini-days.month .day-dot, .wallet-chip b, .wallet-stat b,
+.day-dot .dot-num, .mini-days.month .day-dot, .wallet-chip b, .wallet-stat b,
 .input-suffix input, .exam-syllabus-pct, .week-num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
-.stat-value, .kpi-value, .habit-summary-pct, .pomo-stat-value, .plot-growth-num, .hours-val,
+.stat-value, .kpi-value, .habit-summary-pct, .pomo-stat-value, .hours-val,
 .exam-syllabus-pct, .wallet-chip b, .wallet-stat b {
   font-variant-numeric: tabular-nums;
 }

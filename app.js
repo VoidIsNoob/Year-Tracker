@@ -3219,42 +3219,227 @@ function gardenWallet(drops, seeds) {
   </div>`;
 }
 
+/* ---------- Wide continuous planter artwork (viewBox 0 0 800 320) ---------- */
+
+// Slots 0-5 fill the back row left to right, then slots 6-11 fill the front row.
+const GARDEN_POSITIONS = [
+  { x: 108, y: 248, s: 0.96 }, { x: 228, y: 248, s: 0.96 }, { x: 348, y: 248, s: 0.96 },
+  { x: 468, y: 248, s: 0.96 }, { x: 588, y: 248, s: 0.96 }, { x: 690, y: 248, s: 0.94 },
+  { x: 66, y: 258, s: 1.08 }, { x: 186, y: 258, s: 1.08 }, { x: 306, y: 258, s: 1.08 },
+  { x: 426, y: 258, s: 1.08 }, { x: 546, y: 258, s: 1.08 }, { x: 666, y: 258, s: 1.08 }
+];
+
+let gardenSelectedId = '';
+let gardenWaterTimer = 0;
+
+function gardenGrass(x, y, s, fill) {
+  return `<g transform="translate(${x} ${y}) scale(${s})" fill="${fill}"><path d="M0 0C-2-7-7-12-13-14c4 6 6 10 7 14Z"/><path d="M2 0C2-10 6-17 12-21c-4 8-5 13-5 21Z"/><path d="M-3 0C-5-6-9-9-15-10c4 4 6 7 8 10Z"/></g>`;
+}
+function gardenClover(x, y, s, fill) {
+  return `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0V-7" stroke="#4E7A3A" stroke-width="1.4"/><g fill="${fill}"><circle cx="-3.2" cy="-9" r="2.7"/><circle cx="3.2" cy="-9" r="2.7"/><circle cx="0" cy="-12.6" r="2.7"/></g><circle cx="0" cy="-9.6" r="0.9" fill="#9BC28E"/></g>`;
+}
+function gardenFlower(x, y, s, petal, center = '#E6B347') {
+  let petals = '';
+  for (let i = 0; i < 5; i++) petals += `<ellipse cx="0" cy="-10.5" rx="2" ry="3" fill="${petal}" transform="rotate(${i * 72})"/>`;
+  return `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0C0-4 1-7 1-9" stroke="#4E7A3A" stroke-width="1.5" fill="none"/><g transform="translate(1 -10)">${petals}<circle r="1.6" fill="${center}"/></g></g>`;
+}
+function gardenFern(x, y, s, side, fill) {
+  return `<g transform="translate(${x} ${y}) scale(${side * s} ${s})"><path d="M0 0C2-12 7-22 17-30" stroke="${fill}" stroke-width="1.8" fill="none"/><path d="M4-9c5-2 9-1 12 2-4 2-9 2-12-2ZM7-16c5-2 8-1 11 2-4 2-8 2-11-2ZM11-23c4-2 7-1 9 2-3 2-7 2-9-2ZM5-13c-5-2-9-1-11 2 4 2 8 2 11-2ZM9-20c-4-2-8-1-10 2 3 2 7 2 10-2ZM13-27c-3-2-6-1-8 2 3 2 6 2 8-2Z" fill="${fill}"/></g>`;
+}
+// Low ground cover around each plant. It gets lusher as the plant grows.
+function gardenGroundCover(seed, stage) {
+  if (stage < 1) return '';
+  const flip = seed % 2 === 0 ? 1 : -1;
+  let out = gardenGrass(-24 * flip, 1, 0.95 + 0.08 * (seed % 3), '#4E7B3C');
+  out += gardenGrass(22 * flip, 1, 0.85 + 0.08 * ((seed + 1) % 3), '#5C8A45');
+  if (stage >= 2) {
+    out += gardenClover(-11, 1, 1, '#5C8A45');
+    out += gardenClover(30 * flip, 1, 0.9, '#4F7A45');
+    out += gardenFern(34 * flip, 2, 0.82, flip, '#4F7A45');
+  }
+  if (stage >= 3) {
+    out += gardenFern(16 * flip, 3, 0.62, flip, '#5C8A45');
+    out += gardenFlower(-33 * flip, 1, 0.95, seed % 2 ? '#E6B347' : '#D98AA0');
+    out += gardenFlower(40 * flip, 1, 0.85, seed % 2 ? '#D98AA0' : '#E6B347');
+  }
+  return out;
+}
+
+// Plant art with its base at (0, 0) and the crown above it.
+function planterPlantArt(type, stage, seed) {
+  const shadow = '<ellipse cx="0" cy="1" rx="24" ry="4.5" fill="#3E2612" opacity=".35"/>';
+  let art = '';
+  if (type === 'sunflower') {
+    if (stage === 0) {
+      art = '<ellipse cx="0" cy="-2" rx="11" ry="4" fill="#6E4A33"/><ellipse cx="0" cy="-4" rx="5.5" ry="3.8" fill="#8A5A34" transform="rotate(-18 0 -4)"/><path d="M-3 -5c2-1 4-1 6 0" stroke="#D0A970" stroke-width="1.5"/><path d="M18 -18l1.4 3.4 3.4 1.4-3.4 1.4L18 -8.4l-1.4-3.4L13.2 -13.2l3.4-1.4L18 -18Z" fill="#C98A1E" opacity=".5"/>';
+    } else if (stage === 1) {
+      art = '<path d="M0 0C-1-9 1-18 0-28" stroke="#5F7F3A" stroke-width="4" fill="none"/><path d="M0 -14C-9-22-18-21-22-16c5 7 14 7 22 2Z" fill="#7A9A4E"/><path d="M0 -17c8-8 16-8 20-4-4 7-12 8-20 4Z" fill="#567634"/><path d="M0 -28c-4-3-4-8 0-10 4 2 4 7 0 10Z" fill="#6C8F3E"/>';
+    } else if (stage === 2) {
+      art = '<path d="M0 0C-2-22 2-44 0-68" stroke="#5F7F3A" stroke-width="5" fill="none"/><path d="M-1 -26C-12-36-23-34-27-28c6 8 17 9 26 2Z" fill="#7A9A4E"/><path d="M1 -40c10-10 21-9 25-4-5 9-16 10-25 4Z" fill="#567634"/><path d="M0 -46c-9-5-9-16 0-22 9 6 9 17 0 22Z" fill="#6C8F3E"/><path d="M0 -67c-4 5-4 11 0 17" stroke="#C98A1E" stroke-width="3.5"/><path d="M-12 -62c3 2 6 5 7 9M12 -62c-3 2-6 5-7 9" stroke="#E0AC3C" stroke-width="2.5" opacity=".85"/>';
+    } else {
+      art = '<path d="M0 0C-4-38 4-76 0-110" stroke="#5F7F3A" stroke-width="6.5" fill="none"/><path d="M-2 -34C-15-47-29-45-34-38c8 10 21 10 32 4Z" fill="#7A9A4E"/><path d="M0 -48c12-12 25-11 30-5-6 10-19 12-30 5Z" fill="#567634"/><path d="M-1 -70C-12-80-24-78-28-72c6 8 17 9 27 2Z" fill="#6E9448"/><path d="M1 -84c9-9 19-9 23-4-5 8-14 9-23 4Z" fill="#4F7A45"/>' +
+        `<g transform="translate(0 -116)">${petalRing(0, 0, 24, 14, 6, 13, '#C98A1E')}${petalRing(0, 0, 21, 14, 4.8, 10.5, '#E6B347')}<circle r="14" fill="#5A3A1E"/><circle r="10" fill="#7A4E28"/>${[[-4, -3.4], [3.4, -4.4], [0, 1.8], [-4, 4], [4, 3.4], [0, -5]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.4" fill="#3E2612"/>`).join('')}</g>` +
+        '<path d="M-14 -128l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5Z" fill="var(--amber)" opacity=".85"/>';
+    }
+  } else if (type === 'berry') {
+    if (stage === 0) {
+      art = '<ellipse cx="0" cy="-2" rx="10" ry="4" fill="#6E4A33"/><ellipse cx="0" cy="-4" rx="5" ry="3.6" fill="#8A5A34" transform="rotate(24 0 -4)"/><path d="M3 -8c2 1 3 3 3 5" stroke="#D0A970" stroke-width="1.5"/>';
+    } else if (stage === 1) {
+      art = '<path d="M0 0V-22" stroke="#4F7A45" stroke-width="3.5" fill="none"/><path d="M0 -13c-7-7-14-6-17-2 4 6 11 7 17 2Z" fill="#6A9960"/><path d="M0 -15c6-7 13-8 17-5-3 7-10 9-17 5Z" fill="#4F7A45"/>';
+    } else if (stage === 2) {
+      art = '<path d="M0 0V-24M-12 0c2-9 5-14 10-19M12 0c-2-9-5-14-10-19" stroke="#3E6238" stroke-width="3.5" fill="none"/><circle cx="-15" cy="-24" r="15" fill="#4F7A45"/><circle cx="0" cy="-34" r="18" fill="#5C8A52"/><circle cx="15" cy="-23" r="15" fill="#3E6B3B"/><circle cx="-4" cy="-15" r="12" fill="#6A9960"/><circle cx="10" cy="-42" r="4.5" fill="#9BC28E" opacity=".6"/><path d="M-24 -34c3-2 6-2 8 0M22 -32c2-2 5-2 7 0" stroke="#7FAF74" stroke-width="2" opacity=".75"/><circle cx="-17" cy="-30" r="2.6" fill="#D98AA0"/><circle cx="17" cy="-28" r="2.4" fill="#C2556F"/><circle cx="-2" cy="-44" r="2.4" fill="#D98AA0"/>';
+    } else {
+      art = '<path d="M0 0c0-10 0-18-2-27M-14 0c2-12 6-22 12-29M14 0c-2-12-6-22-12-29M-24 0c1-8 4-15 9-21M24 0c-1-8-4-15-9-21" stroke="#3E6238" stroke-width="4" fill="none"/>' +
+        '<circle cx="-28" cy="-30" r="18" fill="#3E6B3B"/><circle cx="0" cy="-46" r="25" fill="#4F7A45"/><circle cx="28" cy="-32" r="18" fill="#355C33"/><circle cx="-16" cy="-15" r="14" fill="#5C8A52"/><circle cx="15" cy="-16" r="14" fill="#4F7A45"/><circle cx="0" cy="-62" r="12" fill="#5C8A52"/>' +
+        '<circle cx="-10" cy="-62" r="10" fill="#9BC28E" opacity=".5"/><circle cx="-22" cy="-34" r="5" fill="#C2556F"/><circle cx="6" cy="-50" r="5.5" fill="#D98AA0"/><circle cx="22" cy="-36" r="5" fill="#B8435F"/><circle cx="-6" cy="-28" r="5" fill="#D98AA0"/><circle cx="10" cy="-24" r="4.6" fill="#C2556F"/><circle cx="-18" cy="-18" r="4.2" fill="#D98AA0"/><circle cx="-3" cy="-44" r="4.4" fill="#C2556F"/>' +
+        '<circle cx="-23" cy="-35.6" r="1.5" fill="var(--accent-contrast)"/><circle cx="4.6" cy="-51.6" r="1.6" fill="var(--accent-contrast)"/><circle cx="20.6" cy="-37.6" r="1.5" fill="var(--accent-contrast)"/><circle cx="-7.6" cy="-29.6" r="1.5" fill="var(--accent-contrast)"/><circle cx="8.6" cy="-25.4" r="1.4" fill="var(--accent-contrast)"/>' +
+        '<path d="M-34 -50l1.8 4.4 4.4 1.8-4.4 1.8-1.8 4.4-1.8-4.4-4.4-1.8 4.4-1.8 1.8-4.4Z" fill="var(--amber)" opacity=".8"/>';
+    }
+  } else if (type === 'maple') {
+    if (stage === 0) {
+      art = '<ellipse cx="0" cy="-2" rx="10" ry="4" fill="#6E4A33"/><ellipse cx="-2" cy="-4" rx="4.5" ry="3.4" fill="#9A6B3F" transform="rotate(-30 -2 -4)"/><path d="M2 -7c5-5 10-7 14-7-1 5-5 9-11 10Z" fill="#D07A2E" opacity=".9"/>';
+    } else if (stage === 1) {
+      art = '<path d="M0 0C-1-11 1-20 0-31" stroke="#8A5A34" stroke-width="4" fill="none"/><path d="M0 -16c-9-8-18-7-22-2 5 8 14 9 22 2Z" fill="#D07A2E"/><path d="M0 -20c7-8 15-9 20-6-4 8-12 10-20 6Z" fill="#B85C28"/><path d="M0 -31c-3-4-3-9 0-12 3 3 3 8 0 12Z" fill="#E09A45"/>';
+    } else if (stage === 2) {
+      art = '<path d="M-5 0c2-14 2-26 5-40 3 14 3 26 5 40Z" fill="#8A5A34"/><path d="M0 -26c-7-11-16-14-24-14 3 8 9 13 15 17Z" fill="#B85C28"/><path d="M0 -31c6-12 15-17 25-18-2 9-8 15-16 20Z" fill="#A34F22"/><circle cx="0" cy="-52" r="22" fill="#D07A2E"/><circle cx="-17" cy="-42" r="14" fill="#E09A45"/><circle cx="16" cy="-42" r="14" fill="#B85C28"/><circle cx="-7" cy="-60" r="6" fill="#F0C070" opacity=".65"/>';
+    } else {
+      art = '<path d="M-12 0c5-18 4-34 12-54 8 20 7 36 12 54Z" fill="#8A5A34"/><path d="M4 -40c5-14 6-24 8-36 6 14 5 26 2 40Z" fill="#7A4E2E"/><path d="M-2 -28c-11-16-24-21-35-22M4 -34c10-18 23-25 35-26M0 -52c-8-12-16-18-26-22M3 -56c8-13 18-20 29-24" stroke="#8A5A34" stroke-width="5" fill="none"/>' +
+        '<circle cx="0" cy="-92" r="34" fill="#C8672A"/><circle cx="-32" cy="-74" r="24" fill="#D07A2E"/><circle cx="32" cy="-74" r="24" fill="#B85C28"/><circle cx="-18" cy="-54" r="20" fill="#E09A45"/><circle cx="20" cy="-56" r="20" fill="#A34F22"/><circle cx="-12" cy="-102" r="12" fill="#F0C070" opacity=".5"/><circle cx="20" cy="-86" r="8" fill="#F0C070" opacity=".4"/><circle cx="-40" cy="-82" r="5" fill="#F0C070" opacity=".35"/>' +
+        '<path d="M-40 -110l2.2 5.4 5.4 2.2-5.4 2.2-2.2 5.4-2.2-5.4-5.4-2.2 5.4-2.2 2.2-5.4Z" fill="var(--amber)" opacity=".85"/>';
+    }
+  } else {
+    if (stage === 0) {
+      art = '<ellipse cx="0" cy="-2" rx="11" ry="4.2" fill="#6E4A33"/><path d="M-6 0c0-5 3-9 6-9s6 4 6 9c0 5-3 9-6 9s-6-4-6-9Z" fill="#C9A26B"/><path d="M-7 -1c2-5 12-5 14 0-2 2-12 2-14 0Z" fill="#7A4E2E"/><path d="M0 -9v-4" stroke="#7A4E2E" stroke-width="2.5"/><path d="M-3 -1c2 1 4 1 5 0" stroke="#6B4A2F" stroke-width="1.5"/>';
+    } else if (stage === 1) {
+      art = '<path d="M0 0C-1-9 0-18 0-28" stroke="#5B7A3A" stroke-width="4" fill="none"/><path d="M0 -14c-8-8-17-7-21-2 4 7 13 8 21 2Z" fill="#6E9448"/><path d="M0 -17c7-8 15-8 20-4-4 7-12 9-20 4Z" fill="#46652C"/>';
+    } else if (stage === 2) {
+      art = '<path d="M-6 0c3-12 3-22 3-33h6c0 11 0 21 3 33Z" fill="#6B4A2F"/><path d="M-1 -22c-7-8-13-10-20-11M2 -25c6-8 12-11 19-12" stroke="#6B4A2F" stroke-width="4" fill="none"/><circle cx="0" cy="-50" r="26" fill="#4E6B35"/><circle cx="-18" cy="-38" r="17" fill="#5B7A3A"/><circle cx="18" cy="-38" r="17" fill="#3F5C2B"/><circle cx="-7" cy="-58" r="6" fill="#86A65E" opacity=".5"/>';
+    } else {
+      art = '<path d="M-16 0c7-20 7-34 13-54h8c6 20 6 34 13 54Z" fill="#6B4A2F"/><path d="M-30 1c8-4 16-4 24 0h36c8-4 16-4 24 0Z" fill="#59391F"/><path d="M-4 -34c-11-15-24-20-36-21M5 -38c10-17 23-22 37-23M0 -54c-9-14-19-20-30-23M4 -58c9-15 20-22 31-26" stroke="#6B4A2F" stroke-width="5.5" fill="none"/>' +
+        '<circle cx="0" cy="-100" r="36" fill="#4E6B35"/><circle cx="-36" cy="-78" r="26" fill="#3F5C2B"/><circle cx="36" cy="-78" r="26" fill="#5B7A3A"/><circle cx="-18" cy="-56" r="23" fill="#46652C"/><circle cx="20" cy="-58" r="23" fill="#365225"/><circle cx="-13" cy="-114" r="11" fill="#86A65E" opacity=".45"/><circle cx="20" cy="-98" r="7" fill="#86A65E" opacity=".36"/><circle cx="-42" cy="-88" r="6" fill="#86A65E" opacity=".3"/>' +
+        '<circle cx="-22" cy="-44" r="3.8" fill="var(--amber)"/><circle cx="26" cy="-42" r="3.4" fill="#C98A1E"/><circle cx="6" cy="-70" r="3" fill="#C98A1E"/><circle cx="-36" cy="-64" r="3" fill="var(--amber)"/>';
+    }
+  }
+  return `${shadow}${art}${gardenGroundCover(seed, stage)}`;
+}
+
+function gardenPlantLabel(plot) {
+  const def = PLANTS[plot.type];
+  const stage = plantStage(plot.type, plot.growth);
+  return `${def.name}, ${def.stages[stage]}, planted ${fmtMed(plot.plantedAt, { year: true })}`;
+}
+function gardenPlantGroup(plot) {
+  const def = PLANTS[plot.type];
+  const stage = plantStage(plot.type, plot.growth);
+  const pos = GARDEN_POSITIONS[plot.slot] || GARDEN_POSITIONS[0];
+  const selected = gardenSelectedId === plot.id;
+  return `<g class="garden-plant${selected ? ' is-selected' : ''}" role="button" tabindex="0" data-action="plant-info" data-id="${plot.id}" aria-label="${esc(gardenPlantLabel(plot))}. Open plant details." transform="translate(${pos.x} ${pos.y}) scale(${pos.s})">
+    <title>${esc(def.name)} · ${esc(def.stages[stage])}</title>
+    <ellipse class="plant-ground-ring" cx="0" cy="0" rx="34" ry="8"/>
+    <circle cx="0" cy="-60" r="64" fill="transparent"/>
+    ${planterPlantArt(plot.type, stage, plot.slot)}
+  </g>`;
+}
+
+function gardenPlanterSvg(plots) {
+  const back = plots.filter((p) => p.slot < 6).map(gardenPlantGroup).join('');
+  const front = plots.filter((p) => p.slot >= 6).map(gardenPlantGroup).join('');
+  const lush = plots.some((p) => plantStage(p.type, p.growth) >= 1);
+  const edgeCover = lush ? [
+    gardenGrass(78, 259, 0.9, '#4E7B3C'), gardenGrass(140, 259, 0.8, '#5C8A45'),
+    gardenClover(112, 259, 0.95, '#5C8A45'), gardenFern(170, 260, 0.7, 1, '#4F7A45'),
+    gardenGrass(250, 260, 0.9, '#5C8A45'), gardenClover(284, 260, 0.9, '#4F7A45'),
+    gardenGrass(360, 260, 0.85, '#4E7B3C'), gardenFlower(330, 260, 0.9, '#E6B347'),
+    gardenGrass(470, 260, 0.9, '#5C8A45'), gardenClover(436, 260, 0.9, '#5C8A45'),
+    gardenFern(508, 260, 0.72, -1, '#4F7A45'), gardenGrass(600, 259, 0.85, '#4E7B3C'),
+    gardenClover(566, 259, 0.9, '#4F7A45'), gardenGrass(700, 259, 0.9, '#5C8A45'),
+    gardenFlower(640, 259, 0.85, '#D98AA0'), gardenFern(724, 259, 0.7, 1, '#4F7A45')
+  ].join('') : '';
+  const drops = Array.from({ length: 18 }, (_, i) => {
+    const x = 70 + i * 39;
+    const y = 36 + (i % 4) * 14;
+    const delay = ((i * 5) % 9) / 18;
+    return `<g transform="translate(${x} ${y})"><g class="garden-drop" style="animation-delay:${delay}s"><path d="M0 0c-3 5-5 8-5 11a5 5 0 0 0 10 0c0-3-2-6-5-11Z" fill="#7FC4E8"/><ellipse cx="-1.6" cy="9" rx="1.2" ry="2" fill="#FFFFFF" opacity=".55"/></g></g>`;
+  }).join('');
+  const specks = [[132, 254], [214, 249], [298, 256], [372, 247], [452, 255], [526, 248], [604, 256], [682, 251], [742, 257]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 2 ? 1.5 : 1.1}" fill="${i % 2 ? '#3C2416' : '#A47C58'}" opacity=".45"/>`).join('');
+  return `<svg id="gardenPlanter" class="planter-svg" viewBox="0 0 800 320" width="100%" role="group" aria-label="Garden planter bed with ${plots.length} plant${plots.length === 1 ? '' : 's'}">
+    <defs>
+      <linearGradient id="gardenPotBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C26A46"/><stop offset="1" stop-color="#9C4B30"/></linearGradient>
+      <linearGradient id="gardenPotRim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D5825C"/><stop offset="1" stop-color="#B65D3C"/></linearGradient>
+      <linearGradient id="gardenSoil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A5238"/><stop offset="1" stop-color="#4F3322"/></linearGradient>
+    </defs>
+    <ellipse cx="400" cy="310" rx="348" ry="9" fill="#3A1A0E" opacity=".22"/>
+    <path d="M50 244 Q400 226 750 244 L750 254 Q400 236 50 254 Z" fill="#8E4A32"/>
+    <path d="M62 250 Q400 232 738 250 L740 260 Q400 276 60 260 Z" fill="url(#gardenSoil)"/>
+    <g aria-hidden="true">
+      <path d="M84 252 Q400 238 716 252" stroke="#8F6547" stroke-width="1.6" opacity=".55" fill="none"/>
+      <path d="M104 258 Q400 247 696 258" stroke="#3C2416" stroke-width="1.8" opacity=".35" fill="none"/>
+      ${specks}
+    </g>
+    <path d="M56 278 H744 L724 304 Q720 313 708 313 H92 Q80 313 76 304 Z" fill="url(#gardenPotBody)"/>
+    <path d="M66 284 H734" stroke="#E3A27F" stroke-width="2" opacity=".3"/>
+    <path d="M150 294 Q400 300 650 294" stroke="#7E3A24" stroke-width="2" opacity=".32" fill="none"/>
+    ${back}
+    ${edgeCover}
+    ${front}
+    <rect x="42" y="260" width="716" height="20" rx="10" fill="url(#gardenPotRim)"/>
+    <path d="M62 266 H738" stroke="#F4C3A4" stroke-width="2" stroke-linecap="round" opacity=".45"/>
+    <path d="M58 283 H742" stroke="#6B2C1B" stroke-width="4" stroke-linecap="round" opacity=".24"/>
+    <g class="garden-drops" aria-hidden="true">${drops}</g>
+  </svg>`;
+}
+
+function playGardenWater() {
+  const stage = $('#gardenStage');
+  if (!stage) return;
+  clearTimeout(gardenWaterTimer);
+  stage.classList.remove('is-watering');
+  void stage.offsetWidth;
+  stage.classList.add('is-watering');
+  gardenWaterTimer = setTimeout(() => {
+    const current = $('#gardenStage');
+    if (current) current.classList.remove('is-watering');
+  }, 1700);
+}
+
 function renderGarden() {
   const plots = [...state.garden.plots].sort((a, b) => a.slot - b.slot);
-  const bySlot = new Map(plots.map((p) => [p.slot, p]));
   const hasPlots = plots.length > 0;
-  const allPlots = [];
-  for (let slot = 0; slot < GARDEN_SLOTS; slot++) {
-    const plot = bySlot.get(slot);
-    if (!plot) {
-      allPlots.push(`<article class="plot plot-empty">
-        <div class="plot-scene" aria-hidden="true">
-          <svg viewBox="0 0 140 150" fill="none" stroke-linecap="round" stroke-linejoin="round">
-            <ellipse cx="70" cy="133" rx="42" ry="9" fill="#C2A87E"/><ellipse cx="70" cy="131" rx="32" ry="6" fill="#D8C49A"/>
-            <circle cx="70" cy="84" r="25" stroke="color-mix(in srgb, var(--accent) 20%, transparent)" stroke-width="2" stroke-dasharray="4 6" fill="color-mix(in srgb, var(--accent) 2%, transparent)"/>
-            <path d="M70 71v26M57 84h26" stroke="color-mix(in srgb, var(--accent) 36%, transparent)" stroke-width="2.6"/>
-          </svg>
-        </div>
-        <div class="plot-empty-info"><span class="plot-empty-label">Plot ${slot + 1} · Empty</span><button type="button" class="btn btn-ghost" data-action="open-plant" data-slot="${slot}" aria-label="Plant a seed in plot ${slot + 1}">${icon('plus', 14)} Plant</button></div>
-      </article>`);
-      continue;
-    }
-    const def = PLANTS[plot.type];
-    const stage = plantStage(plot.type, plot.growth);
+  if (gardenSelectedId && !plots.some((p) => p.id === gardenSelectedId)) gardenSelectedId = '';
+  const selected = plots.find((p) => p.id === gardenSelectedId) || null;
+  let plantCard = '';
+  if (selected) {
+    const def = PLANTS[selected.type];
+    const stage = plantStage(selected.type, selected.growth);
     const max = def.thresholds[def.thresholds.length - 1];
     const mature = stage === def.stages.length - 1;
-    const pct = Math.round((plot.growth / max) * 100);
-    const next = mature ? null : def.thresholds[stage + 1];
-    const waterTitle = mature ? 'This plant is fully grown.' : state.garden.drops < 1 ? 'You need a Water Drop. Complete a goal to earn more.' : `Spend 1 Water Drop to add 1 growth. ${next - plot.growth} more to reach ${def.stages[stage + 2] || def.stages[def.stages.length - 1]}.`;
-    allPlots.push(`<article class="plot plot-filled" style="--plant-accent:${def.accent}">
-      <div class="plot-scene">${plantSvg(plot.type, stage)}</div>
-      <div class="plot-top"><span class="stage-chip">${def.stages[stage]}</span><button type="button" class="icon-btn plot-remove" data-action="remove-plant" data-id="${plot.id}" aria-label="Remove ${def.name} from plot ${slot + 1}" title="Remove plant">${icon('x', 14)}</button></div>
-      <div class="plot-info">
-        <div class="plot-title-row"><span class="plot-name">${def.name}</span><span class="plot-growth-num">${plot.growth} / ${max} growth</span></div>
-        <div class="progress progress-thin" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${def.name} growth"><span style="width:${pct}%"></span></div>
-        <button type="button" class="btn btn-primary plot-water" data-action="water-plant" data-id="${plot.id}" ${mature || state.garden.drops < 1 ? 'disabled' : ''} title="${esc(waterTitle)}">${mature ? `${icon('check', 15)} Fully grown` : `${icon('droplet', 15)} Water · 1 drop`}</button>
+    const pct = Math.round((selected.growth / max) * 100);
+    const nextStage = def.stages[stage + 1] || def.stages[def.stages.length - 1];
+    const toNext = mature ? 0 : def.thresholds[stage + 1] - selected.growth;
+    const canWater = !mature && state.garden.drops > 0;
+    const waterNote = mature ? 'This plant is fully grown.' : state.garden.drops < 1 ? 'No Water Drops left. Complete a task, habit, or study session to earn more.' : `${toNext} more water${toNext === 1 ? '' : 's'} to reach ${nextStage}.`;
+    plantCard = `<aside class="plant-card" aria-label="Selected plant details">
+      <div class="plant-card-main">
+        <div class="plant-card-head">
+          <div>
+            <p class="eyebrow-sm">In your planter</p>
+            <h2 class="plant-card-title">${esc(def.name)}</h2>
+            <p class="plant-card-sub">${esc(def.stages[stage])} · Stage ${stage + 1} of ${def.stages.length}</p>
+          </div>
+          <button class="icon-btn sm" type="button" data-action="close-plant-card" aria-label="Close plant details">${icon('x', 15)}</button>
+        </div>
+        <div class="plant-card-meta">
+          <span><b>Planted</b> ${fmtMed(selected.plantedAt, { year: true })}</span>
+          <span><b>Growth</b> ${selected.growth} / ${max} water${max === 1 ? '' : 's'}</span>
+        </div>
+        <div class="progress progress-thin" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(def.name)} growth"><span style="width:${pct}%;background:${cssColor(def.accent)}"></span></div>
+        <p class="plant-card-note">${esc(waterNote)}</p>
       </div>
-    </article>`);
+      <div class="plant-card-actions">
+        <button class="btn btn-primary btn-sm" type="button" data-action="water-plant" data-id="${selected.id}" ${canWater ? '' : 'disabled'} title="${esc(waterNote)}">${icon('droplet', 15)} ${mature ? 'Fully grown' : 'Water Garden'}</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-action="remove-plant" data-id="${selected.id}">${icon('trash', 14)} Remove</button>
+      </div>
+    </aside>`;
   }
 
   const emptyBanner = !hasPlots ? `<section class="card garden-intro">
@@ -3262,7 +3447,7 @@ function renderGarden() {
     <div class="garden-intro-copy">
       <p class="eyebrow-sm">Empty garden</p>
       <h2>No plants yet</h2>
-      <p>Finish tasks, check off habits, and log study sessions to earn Water Drops and Seeds. Plant a seed in an empty plot, then water it to grow it through each stage.</p>
+      <p>Finish tasks, check off habits, and log study sessions to earn Water Drops and Seeds. Plant a seed in the planter, then water it to grow it through each stage.</p>
       <button type="button" class="btn btn-primary" data-action="open-plant">${icon('plus', 17)} Plant a seed</button>
     </div>
   </section>` : '';
@@ -3275,20 +3460,23 @@ function renderGarden() {
       <div class="page-head-copy">
         <p class="eyebrow">Interactive Garden</p>
         <h1>Your garden</h1>
-        <p class="lead">Finished tasks, habits, and study sessions earn Water Drops and Seeds. Plant seeds and water them to grow plants through four stages.</p>
+        <p class="lead">Finished tasks, habits, and study sessions earn Water Drops and Seeds. Plant seeds in one long planter and water them to grow through four stages.</p>
       </div>
       <div class="head-actions">
         ${gardenWallet(state.garden.drops, state.garden.seeds)}
-        <button type="button" class="btn btn-primary" data-action="open-plant" ${full ? 'disabled' : ''} title="${full ? 'All 12 plots are full. Remove a plant to make room.' : 'Plant a seed'}">${icon('plus', 17)} Plant</button>
+        <button type="button" class="btn btn-primary" data-action="open-plant" ${full ? 'disabled' : ''} title="${full ? 'Your planter is full. Remove a plant to make room.' : 'Plant a seed'}">${icon('plus', 17)} Plant</button>
       </div>
     </header>
 
     ${emptyBanner}
 
-    <div class="garden-note">${icon('droplet', 16)}<span>${hasPlots ? (needDrops ? 'No Water Drops left. Complete a task, habit, or study session to earn more.' : 'Watering costs 1 drop and adds 1 growth. Plants change stage at set growth levels.') : 'Watering costs 1 drop and adds 1 growth. Water Drops and Seeds come from tasks, habits, and study sessions.'}</span></div>
+    <div class="garden-note">${icon('droplet', 16)}<span>${hasPlots ? (needDrops ? 'No Water Drops left. Complete a task, habit, or study session to earn more.' : 'Watering costs 1 drop and adds 1 growth. Select any plant in the planter to see its stage and water the garden.') : 'Watering costs 1 drop and adds 1 growth. Water Drops and Seeds come from tasks, habits, and study sessions.'}</span></div>
 
-    <section class="garden-grid" aria-label="Garden plots">
-      ${allPlots.join('')}
+    <section class="garden-bed" aria-label="Garden planter">
+      <div class="planter-stage" id="gardenStage">
+        ${gardenPlanterSvg(plots)}
+      </div>
+      ${plantCard}
     </section>
 
     <section class="rules-grid" aria-label="How to earn garden rewards">
@@ -3309,7 +3497,7 @@ function renderGarden() {
 }
 
 function openPlantModal() {
-  if (state.garden.plots.length >= GARDEN_SLOTS) { showToast('Your garden is full. Remove a plant to make room.', 'garden', 'error'); return; }
+  if (state.garden.plots.length >= GARDEN_SLOTS) { showToast('Your planter is full. Remove a plant to make room.', 'garden', 'error'); return; }
   const options = Object.entries(PLANTS).map(([key, def]) => {
     const afford = state.garden.seeds >= def.cost;
     const max = def.thresholds[def.thresholds.length - 1];
@@ -3333,11 +3521,11 @@ function openPlantModal() {
       const def = PLANTS[type];
       if (state.garden.seeds < def.cost) { setModalError(`You need ${def.cost} seeds to plant a ${def.name}.`); return false; }
       const slot = firstEmptySlot();
-      if (slot == null) { setModalError('Your garden is full. Remove a plant to make room.'); return false; }
+      if (slot == null) { setModalError('Your planter is full. Remove a plant to make room.'); return false; }
       state.garden.seeds -= def.cost;
       state.garden.plots.push({ id: uid(), slot, type, growth: 0, plantedAt: trackingToday() });
       saveState(); renderView();
-      showToast(`${def.name} planted in plot ${slot + 1}`, 'garden');
+      showToast(`${def.name} planted in your garden.`, 'garden');
       return true;
     }
   });
@@ -4159,6 +4347,12 @@ function handleAction(action, el) {
 
     /* Garden */
     case 'open-plant': openPlantModal(); break;
+    case 'plant-info':
+      gardenSelectedId = el.dataset.id || '';
+      renderView();
+      requestAnimationFrame(() => { const g = $('.garden-plant.is-selected'); if (g) g.focus({ preventScroll: true }); });
+      break;
+    case 'close-plant-card': gardenSelectedId = ''; renderView(); break;
     case 'pick-plant': {
       const form = $('#modalForm'); if (!form) break;
       $$('.seed-option', form).forEach((b) => { const on = b === el; b.classList.toggle('is-selected', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
@@ -4178,6 +4372,7 @@ function handleAction(action, el) {
       plot.growth = Math.min(max, plot.growth + 1);
       const after = plantStage(plot.type, plot.growth);
       saveState(); renderView();
+      playGardenWater();
       if (after > before) {
         if (after === def.stages.length - 1) showToast(`${def.name} is fully grown.`, 'sparkles');
         else showToast(`${def.name}: ${def.stages[after]}.`, 'garden');
@@ -4190,7 +4385,7 @@ function handleAction(action, el) {
         (p) => `${PLANTS[p.type].name} removed from the garden.`,
         (p) => `${PLANTS[p.type].name} removed from the garden.`,
         'garden',
-        (p) => `Remove ${PLANTS[p.type].name} from this plot? Seeds and growth spent on it will not be returned.`
+        (p) => `Remove ${PLANTS[p.type].name} from your planter? Seeds and growth spent on it will not be returned.`
       );
       break;
     }
@@ -4397,6 +4592,8 @@ function initEvents() {
       }
       return;
     }
+    const hit = e.target.closest && e.target.closest('[data-action][role="button"]');
+    if (hit && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); handleAction(hit.dataset.action, hit); return; }
     const cell = e.target.closest && e.target.closest('.heat-cell');
     if (cell) {
       const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };

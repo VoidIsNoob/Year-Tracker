@@ -1,5 +1,5 @@
 /* 2027 Daily + Year Tracker — offline shell service worker */
-const CACHE = 'year-tracker-2027-shell-v9';
+const CACHE = 'year-tracker-2027-shell-v10';
 const SHELL = [
   './',
   './index.html',
